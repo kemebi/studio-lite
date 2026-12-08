@@ -84,13 +84,13 @@ function render(){
   $('tr').innerHTML=tr.map((t,i)=>{
     const v=t.kind==='vocal',f=t.fx,on=rec&&rec.i===i;
     const head=v
-      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button><button data-a="fx">Reverb</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
+      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
       :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label>`;
     const fx=v&&t.open?`<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
       ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
       <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
     return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${head}</div>
-      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>1?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}</p>`:''}
+      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}</p>`:''}${t.takes&&t.takes.length?`<div class="row" style="margin-bottom:10px">${t.takes.length>1?t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="${n===t.sel?'pri':''}">Take ${n+1}</button>`).join(''):''}<button data-a="fix">${t.takes[t.sel].fixed?'Undo auto-fix':'Auto-fix this take'}</button></div>`:''}
       <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${fx}</section>`}).join('');
   paint();
 }
@@ -143,24 +143,57 @@ function check(b){
 }
 function verdict(m){
   const tips=[];let bad=0;
-  if(m.clipPct>.05||m.peak>-.3){tips.push('Too loud: parts are clipping. Move back from the mic or lower the input.');bad+=2}
-  if(m.voice<-34){tips.push('Too quiet: move closer to the mic or sing louder.');bad+=2}
+  if(m.clipPct>.05||m.peak>-.3){tips.push('Too loud: parts are clipping. Move back from the mic or lower the input.');bad+=3}
+  if(m.voice<-34){tips.push('Too quiet: move closer to the mic or sing louder.');bad+=3}
   else if(m.voice<-26){tips.push('A little quiet: try moving closer to the mic.');bad++}
   if(m.snr<18){tips.push('Lots of background noise, or the beat is leaking into the mic: wear headphones and record somewhere quieter.');bad+=2}
   else if(m.snr<28){tips.push('Some background noise: a quieter room will sound cleaner.');bad++}
-  return{label:bad===0?'Studio-ready':bad<2?'Good, small fixes':'Needs cleanup',tips,bad};
+  return{label:bad===0?'Studio-ready':bad<=2?'Good, small fixes':'Needs cleanup',tips,bad};
+}
+
+function togglePause(){
+  if(!rec)return;
+  if(rec.paused){ctx.resume();rec.mr.resume();rec.paused=false;say('Recording... the beat is playing again.')}
+  else{rec.mr.pause();ctx.suspend();rec.paused=true;say('Paused. Press Resume to continue the same take.')}
+  render();
+}
+function gate(b){
+  const w=Math.floor(b.sampleRate*.02),n=b.length,nw=Math.floor(n/w),db=[],d=b.getChannelData(0);
+  if(nw<10)return b;
+  for(let k=0;k<nw;k++){let s=0;for(let j=k*w;j<k*w+w;j++)s+=d[j]*d[j];db.push(10*Math.log10(s/w+1e-12))}
+  const srt=[...db].sort((a,c)=>a-c),thr=srt[Math.floor(nw*.1)]+8,tg=new Float32Array(nw);
+  for(let k=0;k<nw;k++)tg[k]=db[k]<thr?.25:1;
+  for(let c=0;c<b.numberOfChannels;c++){const x=b.getChannelData(c);let g=1;for(let i=0;i<n;i++){const t=tg[Math.min(nw-1,Math.floor(i/w))];g+=(t-g)*(t>g?.01:.0015);x[i]*=g}}
+  return b;
+}
+async function fix(b){
+  const m=check(b),lv=m?m.voice:-30,gdb=Math.max(0,Math.min(24,-20-lv));
+  const o=new OfflineAudioContext(b.numberOfChannels,b.length,b.sampleRate),s=o.createBufferSource();s.buffer=b;
+  const hp=o.createBiquadFilter();hp.type='highpass';hp.frequency.value=80;
+  const g=o.createGain();g.gain.value=Math.pow(10,gdb/20);
+  const c=o.createDynamicsCompressor();c.threshold.value=-24;c.ratio.value=3;c.knee.value=12;c.attack.value=.01;c.release.value=.2;
+  const l=o.createDynamicsCompressor();l.threshold.value=-2;l.ratio.value=20;l.knee.value=0;l.attack.value=.002;l.release.value=.08;
+  s.connect(hp);hp.connect(g);g.connect(c);c.connect(l);l.connect(o.destination);s.start();
+  return gate(await o.startRendering());
+}
+async function autofix(i){
+  const t=tr[i],k=t.takes&&t.takes[t.sel];if(!k||rec)return;stop();
+  if(k.fixed){k.buf=k.orig;k.fixed=false}
+  else{say('Cleaning up this take...');try{k.buf=await fix(k.orig);k.fixed=true}catch(e){return say('Auto-fix failed on this take.')}}
+  const m=check(k.buf);k.rep=m?verdict(m):null;t.buf=k.buf;t.rep=k.rep;render();
+  say(k.fixed?'Auto-fix applied: '+(k.rep?k.rep.label:'done')+'. Press Play to compare.':'Auto-fix removed.');
 }
 
 async function toggleRec(i){
-  if(rec){rec.mr.stop();return}
+  if(rec){if(rec.paused)ctx.resume();rec.mr.stop();return}
   let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
   catch(e){return say('Microphone is not available. Allow access, and open this page over https.')}
-  const ch=[],mr=new MediaRecorder(st);rec={i,mr};
+  const ch=[],mr=new MediaRecorder(st);rec={i,mr,paused:false};
   mr.ondataavailable=e=>ch.push(e.data);
-  mr.onstop=async()=>{stopMeter();st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
-    try{const b=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer());tr[k].buf=b;const m=check(b);tr[k].rep=m?verdict(m):null;say('Take saved. Voice check: '+(tr[k].rep?tr[k].rep.label:'take too short to check')+'. Press Play to hear the mix.')}
+  mr.onstop=async()=>{ctx.resume();stopMeter();st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
+    try{const b=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer()),m=check(b),t=tr[k];t.takes=t.takes||[];t.takes.push({buf:b,orig:b,fixed:false,rep:m?verdict(m):null});t.sel=t.takes.length-1;t.buf=b;t.rep=t.takes[t.sel].rep;say('Take '+t.takes.length+' saved. Voice check: '+(t.rep?t.rep.label:'take too short to check')+'. Press Play to hear the mix.')}
     catch(e){say('The recording could not be read. Try again.')}render()};
-  tr[i].rep=null;ctx.resume();mr.start();play(tr[i]);render();meter(st);say('Recording... use headphones so the beat stays out of the mic.');
+  ctx.resume();mr.start();play(tr[i]);render();meter(st);say('Recording... use headphones so the beat stays out of the mic.');
 }
 
 $('tr').addEventListener('click',e=>{
@@ -169,6 +202,9 @@ $('tr').addEventListener('click',e=>{
   else if(a==='del'){if(rec)return;stop();tr.splice(i,1);render()}
   else if(a==='pr'){[t.fx.space,t.fx.bright,t.fx.mix]=PR[b.dataset.n];t.fx.on=true;render();say(b.dataset.n+' applied. Press Play to hear it.')}
   else if(a==='rec')toggleRec(i);
+  else if(a==='pause')togglePause();
+  else if(a==='fix')autofix(i);
+  else if(a==='take'){stop();t.sel=+b.dataset.n;t.buf=t.takes[t.sel].buf;t.rep=t.takes[t.sel].rep;render();say('Take '+(t.sel+1)+' selected.')}
 });
 $('tr').addEventListener('input',e=>{
   const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i];
@@ -184,7 +220,7 @@ $('bf').onchange=async e=>{
 };
 $('add').onclick=()=>{tr.push(mk('Vocals '+(++nv),'vocal'));render()};
 $('pl').onclick=()=>{if(!play())say('Add a beat or record a vocal first.')};
-$('sp').onclick=()=>{if(rec)rec.mr.stop();else stop()};
+$('sp').onclick=()=>{if(rec){if(rec.paused)ctx.resume();rec.mr.stop()}else stop()};
 
 function wav(b){const n=b.length,ch=b.numberOfChannels,len=n*ch*2,v=new DataView(new ArrayBuffer(44+len));
   const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
