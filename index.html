@@ -34,6 +34,11 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 .sl{display:grid;grid-template-columns:1fr auto;font-size:.9rem;margin-bottom:6px}
 .sl input{grid-column:1/3}
 .chk{display:flex;gap:8px;align-items:center;margin-bottom:10px;min-height:32px}
+:root{--ok:#1fa67a;--warn:#d98a00;--bad:#e5484d}
+.meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:12px}
+#mb{height:100%;width:2%;background:var(--ok);transition:background .15s}
+.rep{margin:0 0 10px;padding:8px 10px;font-size:.9rem;border-left:4px solid var(--c,var(--line));background:var(--bg);border-radius:0 8px 8px 0}
+.rep.ok{--c:var(--ok)}.rep.warn{--c:var(--warn)}.rep.bad{--c:var(--bad)}
 </style>
 </head>
 <body>
@@ -48,6 +53,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <button id="dl">Download mix</button>
 </div>
 <p class="note" id="st" role="status" aria-live="polite">Start by adding a beat, or just record a vocal. Use headphones.</p>
+<div id="mt" hidden><div class="meter"><div id="mb"></div></div><p class="note" id="ml"></p></div>
 </section>
 
 <input id="bf" type="file" class="vh" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac">
@@ -84,7 +90,7 @@ function render(){
       ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
       <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
     return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${head}</div>
-      <div class="tl"><canvas></canvas><div class="ph"></div></div>
+      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>1?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}</p>`:''}
       <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${fx}</section>`}).join('');
   paint();
 }
@@ -112,16 +118,49 @@ function play(skip){
   if(live.length<2)return false;t0=ctx.currentTime;loop();return true;
 }
 
+let mtr=null;
+function meter(st){
+  const an=ctx.createAnalyser();an.fftSize=1024;const src=ctx.createMediaStreamSource(st);src.connect(an);
+  const d=new Float32Array(an.fftSize);let hold=0;mtr={src,id:0};$('mt').hidden=false;
+  (function f(){
+    if(!mtr)return;
+    an.getFloatTimeDomainData(d);let p=0;for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>p)p=a}
+    hold=Math.max(p,hold*.985);const db=20*Math.log10(hold+1e-9);
+    const z=db>-1?['bad','Too loud: you are clipping. Move back from the mic.']:db>-18?['ok','Good level.']:db>-34?['warn','A bit quiet. Move closer to the mic.']:['warn','Too quiet or silent. Check the mic or sing louder.'];
+    const b=$('mb');b.style.width=Math.max(2,Math.min(100,(db+60)/60*100))+'%';b.style.background='var(--'+z[0]+')';$('ml').textContent=z[1];
+    mtr.id=requestAnimationFrame(f);
+  })();
+}
+function stopMeter(){if(!mtr)return;cancelAnimationFrame(mtr.id);try{mtr.src.disconnect()}catch(e){}mtr=null;$('mt').hidden=true}
+
+function check(b){
+  const d=b.getChannelData(0),w=Math.floor(b.sampleRate*.05),r=[];let peak=0,clip=0;
+  for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>peak)peak=a;if(a>=.99)clip++}
+  for(let i=0;i+w<=d.length;i+=w){let s=0;for(let j=i;j<i+w;j++)s+=d[j]*d[j];r.push(10*Math.log10(s/w+1e-12))}
+  if(r.length<10)return null;
+  r.sort((a,b)=>a-b);const q=f=>r[Math.min(r.length-1,Math.floor(r.length*f))],noise=q(.1),voice=q(.9);
+  return{peak:20*Math.log10(peak+1e-9),clipPct:clip/d.length*100,voice,snr:voice-noise};
+}
+function verdict(m){
+  const tips=[];let bad=0;
+  if(m.clipPct>.05||m.peak>-.3){tips.push('Too loud: parts are clipping. Move back from the mic or lower the input.');bad+=2}
+  if(m.voice<-34){tips.push('Too quiet: move closer to the mic or sing louder.');bad+=2}
+  else if(m.voice<-26){tips.push('A little quiet: try moving closer to the mic.');bad++}
+  if(m.snr<18){tips.push('Lots of background noise, or the beat is leaking into the mic: wear headphones and record somewhere quieter.');bad+=2}
+  else if(m.snr<28){tips.push('Some background noise: a quieter room will sound cleaner.');bad++}
+  return{label:bad===0?'Studio-ready':bad<2?'Good, small fixes':'Needs cleanup',tips,bad};
+}
+
 async function toggleRec(i){
   if(rec){rec.mr.stop();return}
   let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
   catch(e){return say('Microphone is not available. Allow access, and open this page over https.')}
   const ch=[],mr=new MediaRecorder(st);rec={i,mr};
   mr.ondataavailable=e=>ch.push(e.data);
-  mr.onstop=async()=>{st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
-    try{tr[k].buf=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer());say('Take saved. Press Play to hear the mix.')}
+  mr.onstop=async()=>{stopMeter();st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
+    try{const b=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer());tr[k].buf=b;const m=check(b);tr[k].rep=m?verdict(m):null;say('Take saved. Voice check: '+(tr[k].rep?tr[k].rep.label:'take too short to check')+'. Press Play to hear the mix.')}
     catch(e){say('The recording could not be read. Try again.')}render()};
-  ctx.resume();mr.start();play(tr[i]);render();say('Recording... use headphones so the beat stays out of the mic.');
+  tr[i].rep=null;ctx.resume();mr.start();play(tr[i]);render();meter(st);say('Recording... use headphones so the beat stays out of the mic.');
 }
 
 $('tr').addEventListener('click',e=>{
@@ -168,4 +207,4 @@ $('dl').onclick=async()=>{
 render();
 </script>
 </body>
-  </html>
+</html>
