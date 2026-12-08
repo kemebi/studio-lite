@@ -39,6 +39,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 #mb{height:100%;width:2%;background:var(--ok);transition:background .15s}
 .rep{margin:0 0 10px;padding:8px 10px;font-size:.9rem;border-left:4px solid var(--c,var(--line));background:var(--bg);border-radius:0 8px 8px 0}
 .rep.ok{--c:var(--ok)}.rep.warn{--c:var(--warn)}.rep.bad{--c:var(--bad)}
+.mic{display:grid;gap:6px;margin-top:12px;font-size:.9rem;color:var(--mute)}
+.mic select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;width:100%}
 </style>
 </head>
 <body>
@@ -53,6 +55,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <button id="dl">Download mix</button>
 </div>
 <p class="note" id="st" role="status" aria-live="polite">Start by adding a beat, or just record a vocal. Use headphones.</p>
+<label class="mic">Microphone<select id="mic"><option value="">Default microphone</option></select></label>
+<p class="note">Phone mic or headset: pick it here. A wired headset sounds best. Bluetooth mics lower the sound quality.</p>
 <div id="mt" hidden><div class="meter"><div id="mb"></div></div><p class="note" id="ml"></p></div>
 </section>
 
@@ -143,7 +147,8 @@ function check(b){
 }
 function verdict(m){
   const tips=[];let bad=0;
-  if(m.clipPct>.05||m.peak>-.3){tips.push('Too loud: parts are clipping. Move back from the mic or lower the input.');bad+=3}
+  if(m.peak-m.voice>30&&m.clipPct<=.02){tips.push('Sharp loud bumps (taps or pops) stand out against a quiet voice: hold the phone still and keep it a little away from your mouth.');bad++}
+  if(m.clipPct>.02){tips.push('Too loud: parts are clipping. Move back from the mic or lower the input.');bad+=3}
   if(m.voice<-34){tips.push('Too quiet: move closer to the mic or sing louder.');bad+=3}
   else if(m.voice<-26){tips.push('A little quiet: try moving closer to the mic.');bad++}
   if(m.snr<18){tips.push('Lots of background noise, or the beat is leaking into the mic: wear headphones and record somewhere quieter.');bad+=2}
@@ -157,13 +162,14 @@ function togglePause(){
   else{rec.mr.pause();ctx.suspend();rec.paused=true;say('Paused. Press Resume to continue the same take.')}
   render();
 }
+const sl=v=>{const a=Math.abs(v);if(a<=.88)return v;const y=.88+.1*Math.tanh((a-.88)/.1);return v<0?-y:y};
 function gate(b){
   const w=Math.floor(b.sampleRate*.02),n=b.length,nw=Math.floor(n/w),db=[],d=b.getChannelData(0);
   if(nw<10)return b;
   for(let k=0;k<nw;k++){let s=0;for(let j=k*w;j<k*w+w;j++)s+=d[j]*d[j];db.push(10*Math.log10(s/w+1e-12))}
   const srt=[...db].sort((a,c)=>a-c),thr=srt[Math.floor(nw*.1)]+8,tg=new Float32Array(nw);
   for(let k=0;k<nw;k++)tg[k]=db[k]<thr?.25:1;
-  for(let c=0;c<b.numberOfChannels;c++){const x=b.getChannelData(c);let g=1;for(let i=0;i<n;i++){const t=tg[Math.min(nw-1,Math.floor(i/w))];g+=(t-g)*(t>g?.01:.0015);x[i]*=g}}
+  for(let c=0;c<b.numberOfChannels;c++){const x=b.getChannelData(c);let g=1;for(let i=0;i<n;i++){const t=tg[Math.min(nw-1,Math.floor(i/w))];g+=(t-g)*(t>g?.01:.0015);x[i]=sl(x[i]*g)}}
   return b;
 }
 async function fix(b){
@@ -184,9 +190,19 @@ async function autofix(i){
   say(k.fixed?'Auto-fix applied: '+(k.rep?k.rep.label:'done')+'. Press Play to compare.':'Auto-fix removed.');
 }
 
+async function mics(){
+  try{
+    const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput'),sel=$('mic'),cur=sel.value;
+    sel.innerHTML='<option value="">Default microphone</option>'+d.map((x,n)=>'<option value="'+esc(x.deviceId)+'">'+esc(x.label||('Microphone '+(n+1)))+'</option>').join('');
+    sel.value=cur;
+  }catch(e){}
+}
+if(navigator.mediaDevices)navigator.mediaDevices.ondevicechange=mics;
+mics();
+
 async function toggleRec(i){
   if(rec){if(rec.paused)ctx.resume();rec.mr.stop();return}
-  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  let st;try{const dv=$('mic').value;st=await navigator.mediaDevices.getUserMedia({audio:{...(dv?{deviceId:{exact:dv}}:{}),echoCancellation:false,noiseSuppression:false,autoGainControl:false}});mics()}
   catch(e){return say('Microphone is not available. Allow access, and open this page over https.')}
   const ch=[],mr=new MediaRecorder(st);rec={i,mr,paused:false};
   mr.ondataavailable=e=>ch.push(e.data);
