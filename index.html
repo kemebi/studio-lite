@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Studio Lite</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8edf0;--panel:#fff;--ink:#14212b;--mute:#5b6b77;--line:#cfd8de;--acc:#2f5bff;--accink:#fff;--wave:#9aa9b4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171c;--panel:#18222a;--ink:#e8eef2;--mute:#93a3ae;--line:#2a3943;--acc:#6f8bff;--accink:#0b1020;--wave:#5d6f7b}}
+:root[data-theme="dark"]{--bg:#10171c;--panel:#18222a;--ink:#e8eef2;--mute:#93a3ae;--line:#2a3943;--acc:#6f8bff;--accink:#0b1020;--wave:#5d6f7b}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:28px 16px 48px}
+h1{font:800 clamp(2rem,8vw,3rem)/1.05 "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 8px;letter-spacing:-.02em}
+.lead{color:var(--mute);margin:0 0 20px;max-width:48ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sp{flex:1}
+.nm{font:600 1.05rem "Bricolage Grotesque",system-ui,sans-serif;overflow-wrap:anywhere}
+button,.btn{font:500 .95rem "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
+button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+button.full{width:100%;justify-content:center}
+button:focus-visible,input:focus-visible+label,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.note{color:var(--mute);font-size:.9rem;margin:10px 0 0;min-height:1.4em}
+.tm{font-variant-numeric:tabular-nums;color:var(--mute)}
+.tl{position:relative;margin:12px 0 8px}
+canvas{display:block;width:100%;height:64px;border:1px solid var(--line);border-radius:8px}
+.ph{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--acc);pointer-events:none}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.vol{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px;font-size:.9rem;color:var(--mute)}
+.fx{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.sl{display:grid;grid-template-columns:1fr auto;font-size:.9rem;margin-bottom:6px}
+.sl input{grid-column:1/3}
+.chk{display:flex;gap:8px;align-items:center;margin-bottom:10px;min-height:32px}
+</style>
+</head>
+<body>
+<main>
+<h1>Studio Lite</h1>
+<p class="lead">Add a beat, record your vocals on top, add reverb, and download your mix.</p>
+
+<section class="card">
+<div class="row">
+<button id="pl" class="pri">Play</button><button id="sp">Stop</button>
+<span id="tm" class="tm">0:00 / 0:00</span><span class="sp"></span>
+<button id="dl">Download mix</button>
+</div>
+<p class="note" id="st" role="status" aria-live="polite">Start by adding a beat, or just record a vocal. Use headphones.</p>
+</section>
+
+<input id="bf" type="file" class="vh" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac">
+<div id="tr"></div>
+<button id="add" class="full">Add vocal track</button>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const ctx=new (window.AudioContext||window.webkitAudioContext)();
+const mk=(name,kind)=>({name,kind,buf:null,vol:1,open:false,fx:{on:true,space:30,bright:60,mix:20}});
+let tr=[mk('Beat','beat'),mk('Vocals 1','vocal')],nv=1,live=[],t0=0,raf=0,rec=null;
+const PR={'Vocal Glow':[35,70,22],'Stage Lights':[55,60,30],'Dream Chamber':[85,50,45],'Rap Booth':[12,55,12]};
+const say=t=>{$('st').textContent=t};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const col=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const dur=()=>Math.max(0,...tr.map(t=>t.buf?t.buf.duration:0));
+const fm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+function draw(cv,b,c){const r=devicePixelRatio||1,w=Math.floor(cv.clientWidth*r),h=Math.floor(cv.clientHeight*r);cv.width=w;cv.height=h;const x=cv.getContext('2d');
+  if(!b){x.fillStyle=col('--mute');x.font=(14*r)+'px sans-serif';x.fillText('No audio yet',10*r,36*r);return}
+  x.fillStyle=c;const d=b.getChannelData(0),st=Math.max(1,Math.floor(d.length/w)),sk=Math.max(1,st>>6);
+  for(let i=0;i<w;i++){let mn=1,mx=-1;for(let j=0;j<st;j+=sk){const v=d[i*st+j]||0;if(v<mn)mn=v;if(v>mx)mx=v}x.fillRect(i,(1-mx)*h/2,1,Math.max(1,(mx-mn)*h/2))}}
+function paint(){const cs=document.querySelectorAll('#tr canvas');tr.forEach((t,i)=>draw(cs[i],t.buf,t.kind==='beat'?col('--wave'):col('--acc')))}
+addEventListener('resize',paint);
+
+function render(){
+  $('tr').innerHTML=tr.map((t,i)=>{
+    const v=t.kind==='vocal',f=t.fx,on=rec&&rec.i===i;
+    const head=v
+      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button><button data-a="fx">Reverb</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
+      :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label>`;
+    const fx=v&&t.open?`<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
+      ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
+      <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
+    return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${head}</div>
+      <div class="tl"><canvas></canvas><div class="ph"></div></div>
+      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${fx}</section>`}).join('');
+  paint();
+}
+
+function ir(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
+function wire(c,t,dest){
+  const s=c.createBufferSource();s.buffer=t.buf;const g=c.createGain();g.gain.value=t.vol;s.connect(g);const f=t.fx;
+  if(t.kind==='vocal'&&f.on&&f.mix>0){
+    const dry=c.createGain();dry.gain.value=1-f.mix/100*.4;
+    const cv=c.createConvolver();cv.buffer=ir(c,.3+f.space/100*3.7);
+    const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500+f.bright/100*10500;
+    const w=c.createGain();w.gain.value=f.mix/100*1.2;
+    g.connect(dry);dry.connect(dest);g.connect(cv);cv.connect(lp);lp.connect(w);w.connect(dest);
+  }else g.connect(dest);
+  return s;
+}
+function bus(c){const g=c.createGain();g.gain.value=.8;g.connect(c.destination);return g}
+
+function head(x){document.querySelectorAll('.ph').forEach(e=>{e.style.left=(Math.min(1,x)*100)+'%'})}
+function stop(){cancelAnimationFrame(raf);live.forEach(n=>{try{if(n.stop)n.stop();n.disconnect()}catch(e){}});live=[];head(0);$('tm').textContent='0:00 / '+fm(dur())}
+function loop(){const p=ctx.currentTime-t0,d=dur();head(p/Math.max(.01,d));$('tm').textContent=fm(p)+' / '+fm(d);if(p>d+4&&!rec)return stop();raf=requestAnimationFrame(loop)}
+function play(skip){
+  stop();ctx.resume();const d=bus(ctx);live=[d];
+  for(const t of tr){if(!t.buf||t===skip)continue;const s=wire(ctx,t,d);s.start();live.push(s)}
+  if(live.length<2)return false;t0=ctx.currentTime;loop();return true;
+}
+
+async function toggleRec(i){
+  if(rec){rec.mr.stop();return}
+  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){return say('Microphone is not available. Allow access, and open this page over https.')}
+  const ch=[],mr=new MediaRecorder(st);rec={i,mr};
+  mr.ondataavailable=e=>ch.push(e.data);
+  mr.onstop=async()=>{st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
+    try{tr[k].buf=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer());say('Take saved. Press Play to hear the mix.')}
+    catch(e){say('The recording could not be read. Try again.')}render()};
+  ctx.resume();mr.start();play(tr[i]);render();say('Recording... use headphones so the beat stays out of the mic.');
+}
+
+$('tr').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const i=+b.closest('[data-i]').dataset.i,t=tr[i],a=b.dataset.a;
+  if(a==='fx'){t.open=!t.open;render()}
+  else if(a==='del'){if(rec)return;stop();tr.splice(i,1);render()}
+  else if(a==='pr'){[t.fx.space,t.fx.bright,t.fx.mix]=PR[b.dataset.n];t.fx.on=true;render();say(b.dataset.n+' applied. Press Play to hear it.')}
+  else if(a==='rec')toggleRec(i);
+});
+$('tr').addEventListener('input',e=>{
+  const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i];
+  if(k==='vol')t.vol=e.target.value/100;
+  else if(k==='on')t.fx.on=e.target.checked;
+  else{t.fx[k]=+e.target.value;e.target.closest('.sl').querySelector('[data-v]').textContent=e.target.value+'%'}
+});
+$('bf').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;say('Reading beat...');
+  try{tr[0].buf=await ctx.decodeAudioData(await f.arrayBuffer());tr[0].name=f.name.slice(0,30)}
+  catch(err){return say('That file could not be read. Try MP3, WAV or M4A.')}
+  stop();render();say('Beat loaded. Press Record on a vocal track.');
+};
+$('add').onclick=()=>{tr.push(mk('Vocals '+(++nv),'vocal'));render()};
+$('pl').onclick=()=>{if(!play())say('Add a beat or record a vocal first.')};
+$('sp').onclick=()=>{if(rec)rec.mr.stop();else stop()};
+
+function wav(b){const n=b.length,ch=b.numberOfChannels,len=n*ch*2,v=new DataView(new ArrayBuffer(44+len));
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+len,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+  v.setUint32(24,b.sampleRate,true);v.setUint32(28,b.sampleRate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,len,true);
+  const d=[];for(let c=0;c<ch;c++)d.push(b.getChannelData(c));let o=44;
+  for(let i=0;i<n;i++)for(let c=0;c<ch;c++){const x=Math.max(-1,Math.min(1,d[c][i]));v.setInt16(o,x<0?x*32768:x*32767,true);o+=2}
+  return new Blob([v],{type:'audio/wav'})}
+$('dl').onclick=async()=>{
+  if(!tr.some(t=>t.buf))return say('Nothing to download yet. Add a beat or record a vocal.');
+  say('Exporting your mix...');
+  try{
+    const o=new OfflineAudioContext(2,Math.ceil((dur()+4)*ctx.sampleRate),ctx.sampleRate),d=bus(o);
+    for(const t of tr)if(t.buf)wire(o,t,d).start();
+    const url=URL.createObjectURL(wav(await o.startRendering()));
+    const a=document.createElement('a');a.href=url;a.download='my-mix.wav';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);say('Your mix was downloaded as my-mix.wav.');
+  }catch(e){say('Export failed. Try again with a shorter song.')}
+};
+render();
+</script>
+</body>
+  </html>
