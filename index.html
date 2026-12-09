@@ -70,10 +70,18 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <script>
 const $=id=>document.getElementById(id);
 const ctx=new (window.AudioContext||window.webkitAudioContext)();
-const mk=(name,kind)=>({name,kind,buf:null,vol:1,open:false,openT:false,m:false,s:false,off:0,tn:{key:'auto',scale:'major',str:35,spd:60},fx:{on:true,space:30,bright:60,mix:20}});
+const mk=(name,kind)=>({name,kind,buf:null,vol:1,open:false,openT:false,openE:false,openC:false,eq:{on:true,hp:0,lo:0,lm:0,hm:0,hi:0},cp:{on:true,amt:0},m:false,s:false,off:0,tn:{key:'auto',scale:'major',str:35,spd:60},fx:{on:true,space:30,bright:60,mix:20}});
 let tr=[mk('Beat','beat'),mk('Vocals 1','vocal')],nv=1,live=[],t0=0,raf=0,rec=null;
 const PR={'Vocal Glow':[35,70,22],'Stage Lights':[55,60,30],'Dream Chamber':[85,50,45],'Rap Booth':[12,55,12]};
 const NT=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],TP={Natural:[30,60],Pop:[60,80],Hard:[100,100]};
+const EQP={'Vocal Clean':[80,-2,-2,2,2],Warm:[60,3,1,-1,-1],Bright:[80,-1,0,3,4],Radio:[150,-4,2,4,-3],Flat:[0,0,0,0,0]},CPP={Light:25,Medium:50,Heavy:75};
+const eqv=(k,v)=>k==='hp'?(v>0?v+' Hz':'Off'):(v>0?'+':'')+v+' dB';
+const eqp=t=>{const e=t.eq;return `<div class="fx"><label class="chk"><input type="checkbox" data-k="eqon" ${e.on?'checked':''}> EQ on</label>
+${[['hp','Cut low rumble (high-pass)',0,300,10],['lo','Low (bass)',-12,12,1],['lm','Low-mid (body)',-12,12,1],['hm','High-mid (clarity)',-12,12,1],['hi','High (air)',-12,12,1]].map(([k,l,a,b,st])=>`<div class="sl"><span>${l}</span><span data-v="eq.${k}">${eqv(k,e[k])}</span><input type="range" min="${a}" max="${b}" step="${st}" value="${e[k]}" data-k="eq.${k}" aria-label="${l}"></div>`).join('')}
+<div class="row">${Object.keys(EQP).map(n=>`<button data-a="eqp" data-n="${n}">${n}</button>`).join('')}</div></div>`};
+const cpp=t=>{const p=t.cp;return `<div class="fx"><label class="chk"><input type="checkbox" data-k="cpon" ${p.on?'checked':''}> Compressor on</label>
+<div class="sl"><span>Amount (evens out loud and quiet parts)</span><span data-v="cpamt">${p.amt}%</span><input type="range" min="0" max="100" value="${p.amt}" data-k="cpamt" aria-label="Compressor amount"></div>
+<div class="row">${Object.keys(CPP).map(n=>`<button data-a="cpp" data-n="${n}">${n}</button>`).join('')}</div></div>`};
 const say=t=>{$('st').textContent=t};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const col=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -105,28 +113,37 @@ function render(){
   $('tr').innerHTML=tr.map((t,i)=>{
     const v=t.kind==='vocal',f=t.fx,on=rec&&rec.i===i;
     const head=v
-      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button><button data-a="tn">Auto-tune</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
-      :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label>`;
+      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button><button data-a="tn">Auto-tune</button><button data-a="eqb">EQ</button><button data-a="cpb">Comp</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
+      :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label><button data-a="eqb">EQ</button><button data-a="cpb">Comp</button>`;
     const fx=v&&t.open?`<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
       ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
       <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
     return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span><button data-a="mute" class="sm ${t.m?'pri':''}" aria-pressed="${t.m}">Mute</button><button data-a="solo" class="sm ${t.s?'pri':''}" aria-pressed="${t.s}">Solo</button></div>
       <div class="row btns">${head}</div>
       <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}${applied(t)}</p>`:''}${t.takes&&t.takes.length?`<div class="row" style="margin-bottom:10px">${t.takes.length>1?t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="${n===t.sel?'pri':''}">Take ${n+1}</button>`).join(''):''}<button data-a="fix">${t.takes[t.sel].fixed?'Undo auto-fix':'Auto-fix this take'}</button></div>`:''}
-      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${v?tmg(t):''}${fx}${v&&t.openT?atp(t):''}</section>`}).join('');
+      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${v?tmg(t):''}${fx}${v&&t.openT?atp(t):''}${t.openE?eqp(t):''}${t.openC?cpp(t):''}</section>`}).join('');
   paint();
 }
 
 function ir(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
+function chain(c,t,n){
+  const e=t.eq,p=t.cp;
+  if(e.on){
+    const add=(type,fr,gn,q)=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=fr;b.gain.value=gn;if(q)b.Q.value=q;n.connect(b);n=b};
+    if(e.hp>0){const b=c.createBiquadFilter();b.type='highpass';b.frequency.value=e.hp;n.connect(b);n=b}
+    if(e.lo)add('lowshelf',120,e.lo);if(e.lm)add('peaking',400,e.lm,1);if(e.hm)add('peaking',3000,e.hm,1);if(e.hi)add('highshelf',8000,e.hi);
+  }
+  if(p.on&&p.amt>0){const k=c.createDynamicsCompressor(),m=c.createGain();k.threshold.value=-12-p.amt*.2;k.ratio.value=2+p.amt*.06;k.knee.value=12;k.attack.value=.01;k.release.value=.2;m.gain.value=Math.pow(10,p.amt*.1/20);n.connect(k);k.connect(m);n=m}
+  return n}
 function wire(c,t,dest){
-  const s=c.createBufferSource();s.buffer=t.buf;const g=c.createGain();g.gain.value=aud(t)?t.vol:0;s.connect(g);s._g=g;s._t=t;const f=t.fx;
+  const s=c.createBufferSource();s.buffer=t.buf;const g=c.createGain();g.gain.value=aud(t)?t.vol:0;s.connect(g);s._g=g;s._t=t;const f=t.fx,h=chain(c,t,g);
   if(t.kind==='vocal'&&f.on&&f.mix>0){
     const dry=c.createGain();dry.gain.value=1-f.mix/100*.4;
     const cv=c.createConvolver();cv.buffer=ir(c,.3+f.space/100*3.7);
     const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500+f.bright/100*10500;
     const w=c.createGain();w.gain.value=f.mix/100*1.2;
-    g.connect(dry);dry.connect(dest);g.connect(cv);cv.connect(lp);lp.connect(w);w.connect(dest);
-  }else g.connect(dest);
+    h.connect(dry);dry.connect(dest);h.connect(cv);cv.connect(lp);lp.connect(w);w.connect(dest);
+  }else h.connect(dest);
   return s;
 }
 function bus(c){const g=c.createGain();g.gain.value=.8;g.connect(c.destination);return g}
@@ -295,6 +312,10 @@ $('tr').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const i=+b.closest('[data-i]').dataset.i,t=tr[i],a=b.dataset.a;
   if(a==='fx'){t.open=!t.open;render()}
   else if(a==='tn'){t.openT=!t.openT;render()}
+  else if(a==='eqb'){t.openE=!t.openE;render()}
+  else if(a==='cpb'){t.openC=!t.openC;render()}
+  else if(a==='eqp'){[t.eq.hp,t.eq.lo,t.eq.lm,t.eq.hm,t.eq.hi]=EQP[b.dataset.n];t.eq.on=true;render();say(b.dataset.n+' EQ applied. Press Play to hear it.')}
+  else if(a==='cpp'){t.cp.amt=CPP[b.dataset.n];t.cp.on=true;render();say(b.dataset.n+' compression applied. Press Play to hear it.')}
   else if(a==='mute'){t.m=!t.m;render();upd()}
   else if(a==='solo'){t.s=!t.s;render();upd()}
   else if(a==='tp'){[t.tn.str,t.tn.spd]=TP[b.dataset.n];render();say(b.dataset.n+' settings set. Press Apply auto-tune.')}
@@ -311,6 +332,10 @@ $('tr').addEventListener('input',e=>{
   const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i],v=e.target.value;
   if(k==='vol'){t.vol=v/100;upd()}
   else if(k==='on')t.fx.on=e.target.checked;
+  else if(k==='eqon')t.eq.on=e.target.checked;
+  else if(k==='cpon')t.cp.on=e.target.checked;
+  else if(k==='cpamt'){t.cp.amt=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=v+'%'}
+  else if(k.startsWith('eq.')){const n=k.slice(3);t.eq[n]=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=eqv(n,+v)}
   else if(k==='off'){t.off=v/1000;e.target.closest('.sl').querySelector('[data-v]').textContent=(v>0?'+':'')+v+' ms'}
   else if(k==='key'||k==='scale')t.tn[k]=v;
   else if(k==='str'||k==='spd'){t.tn[k]=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=v+'%'}
