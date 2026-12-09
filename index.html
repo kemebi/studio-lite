@@ -16,10 +16,12 @@ h1{font:800 clamp(2rem,8vw,3rem)/1.05 "Bricolage Grotesque",system-ui,sans-serif
 .lead{color:var(--mute);margin:0 0 20px;max-width:48ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btns{margin-top:8px}.btns button,.btns .btn{flex:1 1 auto;justify-content:center}
 .sp{flex:1}
 .nm{font:600 1.05rem "Bricolage Grotesque",system-ui,sans-serif;overflow-wrap:anywhere}
 button,.btn{font:500 .95rem "IBM Plex Sans",system-ui,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
 button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+button.sm{min-height:36px;padding:6px 14px}
 button.full{width:100%;justify-content:center}
 button:focus-visible,input:focus-visible+label,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -68,14 +70,29 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <script>
 const $=id=>document.getElementById(id);
 const ctx=new (window.AudioContext||window.webkitAudioContext)();
-const mk=(name,kind)=>({name,kind,buf:null,vol:1,open:false,fx:{on:true,space:30,bright:60,mix:20}});
+const mk=(name,kind)=>({name,kind,buf:null,vol:1,open:false,openT:false,m:false,s:false,off:0,tn:{key:'auto',scale:'major',str:35,spd:60},fx:{on:true,space:30,bright:60,mix:20}});
 let tr=[mk('Beat','beat'),mk('Vocals 1','vocal')],nv=1,live=[],t0=0,raf=0,rec=null;
 const PR={'Vocal Glow':[35,70,22],'Stage Lights':[55,60,30],'Dream Chamber':[85,50,45],'Rap Booth':[12,55,12]};
+const NT=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],TP={Natural:[30,60],Pop:[60,80],Hard:[100,100]};
 const say=t=>{$('st').textContent=t};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const col=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const dur=()=>Math.max(0,...tr.map(t=>t.buf?t.buf.duration:0));
+const dur=()=>Math.max(0,...tr.map(t=>t.buf?t.buf.duration+Math.max(0,t.off||0):0));
 const fm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const aud=t=>t.buf&&!t.m&&(!tr.some(x=>x.s)||t.s);
+const upd=()=>live.forEach(n=>{if(n._t)n._g.gain.value=aud(n._t)?n._t.vol:0});
+const go=(s,t,c)=>{const o=t.off||0;if(o>=0)s.start(c.currentTime+o);else s.start(c.currentTime,Math.min(-o,t.buf.duration-.01))};
+const applied=t=>{const k=t.takes&&t.takes[t.sel];if(!k)return'';const a=[];
+  if(k.fixed){if(k.g>=1)a.push('volume raised '+Math.round(k.g)+' dB');a.push('low rumble cut','loud and quiet parts evened out','noise between phrases softened')}
+  if(k.tuned)a.push('auto-tuned to '+k.tuned);
+  return a.length?'<br><em>Applied: '+esc(a.join(', '))+'.</em>':''};
+const tmg=t=>`<div class="sl" style="margin-top:8px"><span>Timing (move vocal earlier or later)</span><span data-v="off">${t.off>0?'+':''}${Math.round(t.off*1000)} ms</span><input type="range" min="-300" max="300" step="5" value="${Math.round(t.off*1000)}" data-k="off" aria-label="Timing"></div>`;
+const atp=t=>{const a=t.tn,k=t.takes&&t.takes[t.sel];return `<div class="fx"><label class="mic">Key<select data-k="key"><option value="auto">Auto-detect from my voice</option>${NT.map((n,j)=>`<option value="${j}" ${String(a.key)===String(j)?'selected':''}>${n}</option>`).join('')}</select></label>
+<label class="mic">Scale<select data-k="scale">${[['major','Major'],['minor','Minor'],['chro','Any note (chromatic)']].map(([v,l])=>`<option value="${v}" ${a.scale===v?'selected':''}>${l}</option>`).join('')}</select></label>
+<div class="sl" style="margin-top:10px"><span>Strength</span><span data-v="str">${a.str}%</span><input type="range" min="0" max="100" value="${a.str}" data-k="str" aria-label="Strength"></div>
+<div class="sl"><span>Speed (low = smooth glide, high = snap)</span><span data-v="spd">${a.spd}%</span><input type="range" min="0" max="100" value="${a.spd}" data-k="spd" aria-label="Speed"></div>
+<div class="row">${Object.keys(TP).map(n=>`<button data-a="tp" data-n="${n}">${n}</button>`).join('')}</div>
+<div class="row" style="margin-top:10px"><button class="pri" data-a="tune">${k&&k.tuned?'Re-apply auto-tune':'Apply auto-tune'}</button>${k&&k.tuned?'<button data-a="untune">Remove auto-tune</button>':''}</div></div>`};
 
 function draw(cv,b,c){const r=devicePixelRatio||1,w=Math.floor(cv.clientWidth*r),h=Math.floor(cv.clientHeight*r);cv.width=w;cv.height=h;const x=cv.getContext('2d');
   if(!b){x.fillStyle=col('--mute');x.font=(14*r)+'px sans-serif';x.fillText('No audio yet',10*r,36*r);return}
@@ -88,20 +105,21 @@ function render(){
   $('tr').innerHTML=tr.map((t,i)=>{
     const v=t.kind==='vocal',f=t.fx,on=rec&&rec.i===i;
     const head=v
-      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
+      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button><button data-a="tn">Auto-tune</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
       :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label>`;
     const fx=v&&t.open?`<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
       ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
       <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
-    return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span>${head}</div>
-      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}</p>`:''}${t.takes&&t.takes.length?`<div class="row" style="margin-bottom:10px">${t.takes.length>1?t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="${n===t.sel?'pri':''}">Take ${n+1}</button>`).join(''):''}<button data-a="fix">${t.takes[t.sel].fixed?'Undo auto-fix':'Auto-fix this take'}</button></div>`:''}
-      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${fx}</section>`}).join('');
+    return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span><button data-a="mute" class="sm ${t.m?'pri':''}" aria-pressed="${t.m}">Mute</button><button data-a="solo" class="sm ${t.s?'pri':''}" aria-pressed="${t.s}">Solo</button></div>
+      <div class="row btns">${head}</div>
+      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}${applied(t)}</p>`:''}${t.takes&&t.takes.length?`<div class="row" style="margin-bottom:10px">${t.takes.length>1?t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="${n===t.sel?'pri':''}">Take ${n+1}</button>`).join(''):''}<button data-a="fix">${t.takes[t.sel].fixed?'Undo auto-fix':'Auto-fix this take'}</button></div>`:''}
+      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${v?tmg(t):''}${fx}${v&&t.openT?atp(t):''}</section>`}).join('');
   paint();
 }
 
 function ir(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
 function wire(c,t,dest){
-  const s=c.createBufferSource();s.buffer=t.buf;const g=c.createGain();g.gain.value=t.vol;s.connect(g);const f=t.fx;
+  const s=c.createBufferSource();s.buffer=t.buf;const g=c.createGain();g.gain.value=aud(t)?t.vol:0;s.connect(g);s._g=g;s._t=t;const f=t.fx;
   if(t.kind==='vocal'&&f.on&&f.mix>0){
     const dry=c.createGain();dry.gain.value=1-f.mix/100*.4;
     const cv=c.createConvolver();cv.buffer=ir(c,.3+f.space/100*3.7);
@@ -118,7 +136,7 @@ function stop(){cancelAnimationFrame(raf);live.forEach(n=>{try{if(n.stop)n.stop(
 function loop(){const p=ctx.currentTime-t0,d=dur();head(p/Math.max(.01,d));$('tm').textContent=fm(p)+' / '+fm(d);if(p>d+4&&!rec)return stop();raf=requestAnimationFrame(loop)}
 function play(skip){
   stop();ctx.resume();const d=bus(ctx);live=[d];
-  for(const t of tr){if(!t.buf||t===skip)continue;const s=wire(ctx,t,d);s.start();live.push(s)}
+  for(const t of tr){if(!t.buf||t===skip)continue;const s=wire(ctx,t,d);go(s,t,ctx);live.push(s)}
   if(live.length<2)return false;t0=ctx.currentTime;loop();return true;
 }
 
@@ -153,6 +171,7 @@ function verdict(m){
   else if(m.voice<-26){tips.push('A little quiet: try moving closer to the mic.');bad++}
   if(m.snr<18){tips.push('Lots of background noise, or the beat is leaking into the mic: wear headphones and record somewhere quieter.');bad+=2}
   else if(m.snr<28){tips.push('Some background noise: a quieter room will sound cleaner.');bad++}
+  if(!tips.length)tips.push('Level, noise and clipping all look good.');
   return{label:bad===0?'Studio-ready':bad<=2?'Good, small fixes':'Needs cleanup',tips,bad};
 }
 
@@ -180,14 +199,74 @@ async function fix(b){
   const c=o.createDynamicsCompressor();c.threshold.value=-24;c.ratio.value=3;c.knee.value=12;c.attack.value=.01;c.release.value=.2;
   const l=o.createDynamicsCompressor();l.threshold.value=-2;l.ratio.value=20;l.knee.value=0;l.attack.value=.002;l.release.value=.08;
   s.connect(hp);hp.connect(g);g.connect(c);c.connect(l);l.connect(o.destination);s.start();
-  return gate(await o.startRendering());
+  return{b:gate(await o.startRendering()),g:gdb};
+}
+
+/* ---------- Auto-tune: find the pitch, snap toward the nearest note in the key, shift ---------- */
+function pitches(x,sr){
+  const D=4,n=Math.floor(x.length/D),y=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=0;j<D;j++)s+=x[i*D+j];y[i]=s/D}
+  const fs=sr/D,N=256,hop=256,lo=Math.max(2,Math.floor(fs/800)),hi=Math.min(N-1,Math.floor(fs/70)),out=[];
+  for(let s=0;s+N+hi+2<n;s+=hop){
+    let e=0;for(let j=0;j<N;j++)e+=y[s+j]*y[s+j];
+    if(e/N<1e-6){out.push(0);continue}
+    const d=new Float32Array(hi+2);let run=0;d[0]=1;d[hi+1]=1;
+    for(let u=1;u<=hi;u++){let a=0;for(let j=0;j<N;j++){const v=y[s+j]-y[s+j+u];a+=v*v}run+=a;d[u]=run?a*u/run:1}
+    let t=lo;while(t<=hi&&d[t]>=.15)t++;
+    if(t>hi){out.push(0);continue}
+    while(t<hi&&d[t+1]<d[t])t++;
+    const a=d[t-1],b=d[t],c=d[t+1],q=a-2*b+c;
+    out.push(fs/(q?t+(a-c)/(2*q):t));
+  }
+  return out;
+}
+const tap=(x,i,d)=>{const k=i-d,a=Math.floor(k),f=k-a;return(x[a]||0)*(1-f)+(x[a+1]||0)*f};
+function shift(x,r,H,half,W){
+  const n=x.length,y=new Float32Array(n);let p=0;
+  for(let i=0;i<n;i++){
+    const fp=Math.max(0,(i-half)/H),f=Math.min(r.length-1,Math.floor(fp)),f2=Math.min(r.length-1,f+1),q=fp-f,rt=r[f]*(1-q)+r[f2]*q;
+    p+=(1-rt)/W;p-=Math.floor(p);const p2=(p+.5)%1;
+    y[i]=tap(x,i,(p-.5)*W)*(.5-.5*Math.cos(6.2832*p))+tap(x,i,(p2-.5)*W)*(.5-.5*Math.cos(6.2832*p2));
+  }
+  return y;
+}
+function tuneBuf(b,a){
+  const sr=b.sampleRate,f0=pitches(b.getChannelData(0),sr),H=1024,half=512;
+  const mid=f0.map(f=>f?69+12*Math.log2(f/440):0),hist=new Array(12).fill(0);let nv=0;
+  mid.forEach(m=>{if(m){hist[((Math.round(m)%12)+12)%12]++;nv++}});
+  if(nv<5)return{b,label:null,msg:'Could not hear a clear sung pitch in this take. Try a louder, cleaner recording.'};
+  const MAJ=[0,2,4,5,7,9,11],MIN=[0,2,3,5,7,8,10];
+  const sc=a.scale==='chro'?[0,1,2,3,4,5,6,7,8,9,10,11]:a.scale==='minor'?MIN:MAJ;
+  let root=+a.key;
+  if(a.key==='auto'){let best=0,bs=-1;for(let r=0;r<12;r++){const s=MAJ.reduce((u,d)=>u+hist[(r+d)%12],0);if(s>bs){bs=s;best=r}}root=a.scale==='minor'?(best+9)%12:best}
+  const ok=new Set(sc.map(d=>(root+d)%12)),st=a.str/100,al=.05+.95*a.spd/100,r=new Float32Array(f0.length);let cur=0;
+  f0.forEach((f,i)=>{let c=0;
+    if(f){const m=mid[i];let bt=null,bd=9;for(let k=-2;k<=2;k++){const n=Math.round(m)+k;if(ok.has(((n%12)+12)%12)&&Math.abs(n-m)<bd){bd=Math.abs(n-m);bt=n}}
+      if(bt!==null)c=Math.max(-2,Math.min(2,(bt-m)*st))}
+    cur+=(c-cur)*al;r[i]=Math.pow(2,cur/12)});
+  const o=ctx.createBuffer(b.numberOfChannels,b.length,sr),W=Math.round(sr*.035);
+  for(let c=0;c<b.numberOfChannels;c++)o.copyToChannel(shift(b.getChannelData(c),r,H,half,W),c);
+  const nm=a.scale==='chro'?'any note':NT[root]+' '+(a.scale==='minor'?'minor':'major');
+  return{b:o,label:nm,msg:'Auto-tune applied ('+nm+', strength '+a.str+'%). Sung notes found in '+Math.round(nv/f0.length*100)+'% of the take.'};
+}
+async function rebuild(t,k){
+  let b=k.fixed?k.fb:k.orig;const m=check(b);
+  if(k.tuned){await new Promise(r=>setTimeout(r,30));const r=tuneBuf(b,t.tn);b=r.b;k.tuned=r.label||false;k.tuneMsg=r.msg}
+  k.buf=b;k.rep=m?verdict(m):null;
+  if(t.takes[t.sel]===k){t.buf=k.buf;t.rep=k.rep}
 }
 async function autofix(i){
   const t=tr[i],k=t.takes&&t.takes[t.sel];if(!k||rec)return;stop();
-  if(k.fixed){k.buf=k.orig;k.fixed=false}
-  else{say('Cleaning up this take...');try{k.buf=await fix(k.orig);k.fixed=true}catch(e){return say('Auto-fix failed on this take.')}}
-  const m=check(k.buf);k.rep=m?verdict(m):null;t.buf=k.buf;t.rep=k.rep;render();
-  say(k.fixed?'Auto-fix applied: '+(k.rep?k.rep.label:'done')+'. Press Play to compare.':'Auto-fix removed.');
+  if(k.fixed)k.fixed=false;
+  else{say('Cleaning up this take...');try{if(!k.fb){const r=await fix(k.orig);k.fb=r.b;k.g=r.g}k.fixed=true}catch(e){return say('Auto-fix failed on this take.')}}
+  try{await rebuild(t,k)}catch(e){return say('Could not rebuild this take.')}
+  render();say(k.fixed?'Auto-fix applied: '+(k.rep?k.rep.label:'done')+'. Press Play to compare.':'Auto-fix removed.');
+}
+async function dotune(i,on){
+  const t=tr[i],k=t.takes&&t.takes[t.sel];if(!k)return say('Record a take first, then apply auto-tune.');if(rec)return;stop();
+  k.tuned=on;say(on?'Auto-tuning this take...':'Removing auto-tune...');
+  try{await rebuild(t,k)}catch(e){k.tuned=false;return say('Auto-tune failed on this take.')}
+  render();say(on?(k.tuned?k.tuneMsg+' Press Play to compare.':k.tuneMsg):'Auto-tune removed.');
 }
 
 async function mics(){
@@ -207,7 +286,7 @@ async function toggleRec(i){
   const ch=[],mr=new MediaRecorder(st);rec={i,mr,paused:false};
   mr.ondataavailable=e=>ch.push(e.data);
   mr.onstop=async()=>{ctx.resume();stopMeter();st.getTracks().forEach(x=>x.stop());const k=rec.i;rec=null;stop();say('Processing take...');
-    try{const b=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer()),m=check(b),t=tr[k];t.takes=t.takes||[];t.takes.push({buf:b,orig:b,fixed:false,rep:m?verdict(m):null});t.sel=t.takes.length-1;t.buf=b;t.rep=t.takes[t.sel].rep;say('Take '+t.takes.length+' saved. Voice check: '+(t.rep?t.rep.label:'take too short to check')+'. Press Play to hear the mix.')}
+    try{const b=await ctx.decodeAudioData(await new Blob(ch).arrayBuffer()),m=check(b),t=tr[k];t.takes=t.takes||[];t.takes.push({buf:b,orig:b,fixed:false,tuned:false,rep:m?verdict(m):null});t.sel=t.takes.length-1;t.buf=b;t.rep=t.takes[t.sel].rep;say('Take '+t.takes.length+' saved. Voice check: '+(t.rep?t.rep.label:'take too short to check')+'. Press Play to hear the mix.')}
     catch(e){say('The recording could not be read. Try again.')}render()};
   ctx.resume();mr.start();play(tr[i]);render();meter(st);say('Recording... use headphones so the beat stays out of the mic.');
 }
@@ -215,6 +294,12 @@ async function toggleRec(i){
 $('tr').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const i=+b.closest('[data-i]').dataset.i,t=tr[i],a=b.dataset.a;
   if(a==='fx'){t.open=!t.open;render()}
+  else if(a==='tn'){t.openT=!t.openT;render()}
+  else if(a==='mute'){t.m=!t.m;render();upd()}
+  else if(a==='solo'){t.s=!t.s;render();upd()}
+  else if(a==='tp'){[t.tn.str,t.tn.spd]=TP[b.dataset.n];render();say(b.dataset.n+' settings set. Press Apply auto-tune.')}
+  else if(a==='tune')dotune(i,true);
+  else if(a==='untune')dotune(i,false);
   else if(a==='del'){if(rec)return;stop();tr.splice(i,1);render()}
   else if(a==='pr'){[t.fx.space,t.fx.bright,t.fx.mix]=PR[b.dataset.n];t.fx.on=true;render();say(b.dataset.n+' applied. Press Play to hear it.')}
   else if(a==='rec')toggleRec(i);
@@ -223,10 +308,13 @@ $('tr').addEventListener('click',e=>{
   else if(a==='take'){stop();t.sel=+b.dataset.n;t.buf=t.takes[t.sel].buf;t.rep=t.takes[t.sel].rep;render();say('Take '+(t.sel+1)+' selected.')}
 });
 $('tr').addEventListener('input',e=>{
-  const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i];
-  if(k==='vol')t.vol=e.target.value/100;
+  const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i],v=e.target.value;
+  if(k==='vol'){t.vol=v/100;upd()}
   else if(k==='on')t.fx.on=e.target.checked;
-  else{t.fx[k]=+e.target.value;e.target.closest('.sl').querySelector('[data-v]').textContent=e.target.value+'%'}
+  else if(k==='off'){t.off=v/1000;e.target.closest('.sl').querySelector('[data-v]').textContent=(v>0?'+':'')+v+' ms'}
+  else if(k==='key'||k==='scale')t.tn[k]=v;
+  else if(k==='str'||k==='spd'){t.tn[k]=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=v+'%'}
+  else{t.fx[k]=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=v+'%'}
 });
 $('bf').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;say('Reading beat...');
@@ -250,7 +338,7 @@ $('dl').onclick=async()=>{
   say('Exporting your mix...');
   try{
     const o=new OfflineAudioContext(2,Math.ceil((dur()+4)*ctx.sampleRate),ctx.sampleRate),d=bus(o);
-    for(const t of tr)if(t.buf)wire(o,t,d).start();
+    for(const t of tr)if(t.buf)go(wire(o,t,d),t,o);
     const url=URL.createObjectURL(wav(await o.startRendering()));
     const a=document.createElement('a');a.href=url;a.download='my-mix.wav';document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),10000);say('Your mix was downloaded as my-mix.wav.');
