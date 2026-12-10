@@ -38,11 +38,14 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 .chk{display:flex;gap:8px;align-items:center;margin-bottom:10px;min-height:32px}
 :root{--ok:#1fa67a;--warn:#d98a00;--bad:#e5484d}
 .meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:12px}
-#mb{height:100%;width:2%;background:var(--ok);transition:background .15s}
+#mb,#mo{height:100%;width:2%;background:var(--ok);transition:background .15s}
 .rep{margin:0 0 10px;padding:8px 10px;font-size:.9rem;border-left:4px solid var(--c,var(--line));background:var(--bg);border-radius:0 8px 8px 0}
 .rep.ok{--c:var(--ok)}.rep.warn{--c:var(--warn)}.rep.bad{--c:var(--bad)}
 .mic{display:grid;gap:6px;margin-top:12px;font-size:.9rem;color:var(--mute)}
 .mic select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;width:100%}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:420px;width:calc(100% - 32px);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{font:800 1.5rem "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -64,6 +67,21 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 
 <input id="bf" type="file" class="vh" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac">
 <div id="tr"></div>
+<section class="card" id="ms"></section>
+<section class="card" id="ai">
+<div class="row"><span class="nm">AI Mix &amp; Master</span><span class="sp"></span><span class="tm" id="aib">Demo</span></div>
+<p class="note" style="margin-top:6px">Hear a 15-second preview of your song before and after the AI polishes the mix.</p>
+<div class="row btns"><button id="aiB">Hear before</button><button id="aiA" class="pri">Hear AI version</button></div>
+<div class="row btns"><button id="aiF">Unlock full song (Pro)</button></div>
+<p class="note" id="ain"></p>
+</section>
+<dialog id="up" aria-labelledby="upt">
+<h2 id="upt">Studio Lite Pro</h2>
+<p class="note" style="margin-top:0">The free studio is yours to keep: record, EQ, compress, reverb, auto-tune and download. Pro adds the AI polish.</p>
+<ul style="padding-left:20px;margin:12px 0"><li>AI Mix on your full song</li><li>AI Master: tone and loudness, still natural</li><li>Undo any time to get your own settings back</li></ul>
+<div class="row btns"><button class="pri" id="sub">Subscribe</button><button id="upx">Not now</button></div>
+<p class="note" id="subn"></p>
+</dialog>
 <button id="add" class="full">Add vocal track</button>
 </main>
 
@@ -82,6 +100,24 @@ ${[['hp','Cut low rumble (high-pass)',0,300,10],['lo','Low (bass)',-12,12,1],['l
 const cpp=t=>{const p=t.cp;return `<div class="fx"><label class="chk"><input type="checkbox" data-k="cpon" ${p.on?'checked':''}> Compressor on</label>
 <div class="sl"><span>Amount (evens out loud and quiet parts)</span><span data-v="cpamt">${p.amt}%</span><input type="range" min="0" max="100" value="${p.amt}" data-k="cpamt" aria-label="Compressor amount"></div>
 <div class="row">${Object.keys(CPP).map(n=>`<button data-a="cpp" data-n="${n}">${n}</button>`).join('')}</div></div>`};
+const M={eq:{on:true,lo:0,mid:0,hi:0},lim:{on:true,amt:0}},MP={Clean:[0,0,0,0],Warm:[2,0,-1,30],Loud:[1,0,2,70]};
+let mAn=null,mh=0;
+function meterM(on){
+  const b=$('mo'),l=$('mol');if(!b)return;
+  if(!on||!mAn){b.style.width='2%';mh=0;return}
+  const d=new Float32Array(1024);mAn.getFloatTimeDomainData(d);let p=0;for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>p)p=a}
+  mh=Math.max(p,mh*.97);const db=20*Math.log10(mh+1e-9);
+  b.style.width=Math.max(2,Math.min(100,(db+60)/60*100))+'%';b.style.background=db>-1?'var(--bad)':db>-6?'var(--warn)':'var(--ok)';
+  l.textContent='Peak '+Math.round(db)+' dB. '+(db>-1?'At the limit: lower Loudness or the track volumes.':db>-6?'Hot, but fine.':'Good headroom.');
+}
+function renderM(){
+  const e=M.eq,l=M.lim,sd=(k,t,v)=>`<div class="sl"><span>${t}</span><span data-v="${k}">${v>0?'+':''}${v} dB</span><input type="range" min="-12" max="12" value="${v}" data-m="${k}" aria-label="${t}"></div>`;
+  $('ms').innerHTML=`<div class="row"><span class="nm">Master</span><span class="sp"></span>${Object.keys(MP).map(n=>`<button class="sm" data-mp="${n}">${n}</button>`).join('')}</div>
+<div class="meter"><div id="mo"></div></div><p class="note" id="mol">Press Play to see the output level.</p>
+<div class="fx"><label class="chk"><input type="checkbox" data-m="eqon" ${e.on?'checked':''}> Master EQ on</label>${sd('lo','Low',e.lo)}${sd('mid','Mid',e.mid)}${sd('hi','High',e.hi)}</div>
+<div class="fx"><label class="chk"><input type="checkbox" data-m="limon" ${l.on?'checked':''}> Limiter on (stops clipping)</label>
+<div class="sl"><span>Loudness</span><span data-v="amt">${l.amt}%</span><input type="range" min="0" max="100" value="${l.amt}" data-m="amt" aria-label="Loudness"></div></div>`;
+}
 const say=t=>{$('st').textContent=t};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const col=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -89,7 +125,8 @@ const dur=()=>Math.max(0,...tr.map(t=>t.buf?t.buf.duration+Math.max(0,t.off||0):
 const fm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const aud=t=>t.buf&&!t.m&&(!tr.some(x=>x.s)||t.s);
 const upd=()=>live.forEach(n=>{if(n._t)n._g.gain.value=aud(n._t)?n._t.vol:0});
-const go=(s,t,c)=>{const o=t.off||0;if(o>=0)s.start(c.currentTime+o);else s.start(c.currentTime,Math.min(-o,t.buf.duration-.01))};
+let ws=0,demoId=0,aiSnap=null;
+const go=(s,t,c)=>{const o=(t.off||0)-ws;if(o>=0)s.start(c.currentTime+o);else s.start(c.currentTime,Math.min(-o,t.buf.duration-.01))};
 const applied=t=>{const k=t.takes&&t.takes[t.sel];if(!k)return'';const a=[];
   if(k.fixed){if(k.g>=1)a.push('volume raised '+Math.round(k.g)+' dB');a.push('low rumble cut','loud and quiet parts evened out','noise between phrases softened')}
   if(k.tuned)a.push('auto-tuned to '+k.tuned);
@@ -146,11 +183,17 @@ function wire(c,t,dest){
   }else h.connect(dest);
   return s;
 }
-function bus(c){const g=c.createGain();g.gain.value=.8;g.connect(c.destination);return g}
+function bus(c){
+  const g=c.createGain();g.gain.value=.8;let n=g;const e=M.eq;
+  if(e.on){const add=(type,fr,gn,q)=>{const b=c.createBiquadFilter();b.type=type;b.frequency.value=fr;b.gain.value=gn;if(q)b.Q.value=q;n.connect(b);n=b};
+    if(e.lo)add('lowshelf',120,e.lo);if(e.mid)add('peaking',1500,e.mid,.7);if(e.hi)add('highshelf',8000,e.hi)}
+  if(M.lim.on){const pre=c.createGain(),l=c.createDynamicsCompressor();pre.gain.value=Math.pow(10,M.lim.amt*.12/20);l.threshold.value=-1.5;l.knee.value=0;l.ratio.value=20;l.attack.value=.002;l.release.value=.1;n.connect(pre);pre.connect(l);n=l}
+  if(c===ctx){const an=c.createAnalyser();an.fftSize=1024;n.connect(an);n=an;mAn=an}
+  n.connect(c.destination);return g}
 
 function head(x){document.querySelectorAll('.ph').forEach(e=>{e.style.left=(Math.min(1,x)*100)+'%'})}
-function stop(){cancelAnimationFrame(raf);live.forEach(n=>{try{if(n.stop)n.stop();n.disconnect()}catch(e){}});live=[];head(0);$('tm').textContent='0:00 / '+fm(dur())}
-function loop(){const p=ctx.currentTime-t0,d=dur();head(p/Math.max(.01,d));$('tm').textContent=fm(p)+' / '+fm(d);if(p>d+4&&!rec)return stop();raf=requestAnimationFrame(loop)}
+function stop(){cancelAnimationFrame(raf);live.forEach(n=>{try{if(n.stop)n.stop();n.disconnect()}catch(e){}});live=[];demoId++;head(0);meterM(false);$('tm').textContent='0:00 / '+fm(dur())}
+function loop(){const p=ctx.currentTime-t0,d=dur();head(p/Math.max(.01,d));$('tm').textContent=fm(p)+' / '+fm(d);meterM(true);if(p>d+4&&!rec)return stop();raf=requestAnimationFrame(loop)}
 function play(skip){
   stop();ctx.resume();const d=bus(ctx);live=[d];
   for(const t of tr){if(!t.buf||t===skip)continue;const s=wire(ctx,t,d);go(s,t,ctx);live.push(s)}
@@ -351,6 +394,61 @@ $('add').onclick=()=>{tr.push(mk('Vocals '+(++nv),'vocal'));render()};
 $('pl').onclick=()=>{if(!play())say('Add a beat or record a vocal first.')};
 $('sp').onclick=()=>{if(rec){if(rec.paused)ctx.resume();rec.mr.stop()}else stop()};
 
+$('ms').addEventListener('input',e=>{
+  const k=e.target.dataset.m;if(!k)return;const v=e.target.value;
+  if(k==='eqon')M.eq.on=e.target.checked;
+  else if(k==='limon')M.lim.on=e.target.checked;
+  else{if(k==='amt')M.lim.amt=+v;else M.eq[k]=+v;e.target.closest('.sl').querySelector('[data-v]').textContent=k==='amt'?v+'%':(v>0?'+':'')+v+' dB'}
+});
+$('ms').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mp]');if(!b)return;
+  [M.eq.lo,M.eq.mid,M.eq.hi,M.lim.amt]=MP[b.dataset.mp];M.eq.on=true;M.lim.on=true;renderM();say(b.dataset.mp+' master applied. Press Play to hear it.');
+});
+/* ---------- AI Mix & Master (rule-based for now) ---------- */
+let PRO=false; // set to true to test the Pro flow; later this comes from the subscription check
+const PAY_URL=''; // paste your Paystack subscription payment page link here
+const AINOTE='The AI cleaned the vocal tone, gently compressed it, balanced it against the beat and set the master loudness.';
+function aiPlan(){
+  const bt=tr.find(t=>t.kind==='beat'&&t.buf),bm=bt?check(bt.buf):null;
+  return{t:tr.map(t=>{
+    if(!t.buf)return null;
+    if(t.kind==='beat')return{eq:{on:true,hp:30,lo:-1,lm:0,hm:-1,hi:0},cp:{on:true,amt:20},vol:t.vol};
+    const m=check(t.buf);let vol=t.vol;
+    if(m&&bm)vol=Math.max(.5,Math.min(1.5,Math.pow(10,(bm.voice+20*Math.log10(bt.vol+1e-6)+3-m.voice)/20)));
+    return{eq:{on:true,hp:m&&m.snr<28?120:90,lo:-2,lm:-2,hm:2,hi:2},cp:{on:true,amt:m&&m.peak-m.voice>24?60:42},vol};
+  }),m:{lo:1,mid:0,hi:2,amt:55}};
+}
+const snap=()=>JSON.stringify({t:tr.map(t=>({eq:t.eq,cp:t.cp,vol:t.vol})),m:{eq:M.eq,lim:M.lim}});
+function put(sn){const o=JSON.parse(sn);tr.forEach((t,i)=>{if(o.t[i]){t.eq=o.t[i].eq;t.cp=o.t[i].cp;t.vol=o.t[i].vol}});M.eq=o.m.eq;M.lim=o.m.lim}
+function applyPlan(){const pl=aiPlan();tr.forEach((t,i)=>{const x=pl.t[i];if(x){t.eq=x.eq;t.cp=x.cp;t.vol=x.vol}});M.eq={on:true,lo:pl.m.lo,mid:pl.m.mid,hi:pl.m.hi};M.lim={on:true,amt:pl.m.amt}}
+function bestStart(){
+  const v=tr.find(t=>t.kind==='vocal'&&t.buf);if(!v)return 0;
+  const sr=v.buf.sampleRate,d=v.buf.getChannelData(0),n=Math.floor(d.length/sr),e=[],W=15;
+  for(let k=0;k<n;k++){let s=0;for(let j=k*sr;j<(k+1)*sr;j+=8)s+=d[j]*d[j];e.push(s)}
+  let best=0,bs=-1,cur=0;
+  for(let k=0;k<n;k++){cur+=e[k];if(k>=W)cur-=e[k-W];if(k>=W-1&&cur>bs){bs=cur;best=k-W+1}}
+  return Math.max(0,best+(v.off||0));
+}
+function demo(after){
+  if(rec)return;if(!tr.some(t=>t.buf))return say('Add a beat or record a vocal first.');
+  const sn=snap();if(after)applyPlan();ws=bestStart();
+  const ok=play();ws=0;put(sn);
+  if(!ok)return say('Nothing to play yet.');
+  const id=++demoId;setTimeout(()=>{if(id===demoId)stop()},15000);
+  say(after?'Playing the AI version (15-second preview)...':'Playing your mix without AI (15-second preview)...');
+  $('ain').textContent=after?AINOTE+(PRO?'':' Like it? Tap Unlock full song to use it on your whole track.'):'';
+}
+function aiFull(){
+  if(!PRO)return $('up').showModal();
+  if(aiSnap){put(aiSnap);aiSnap=null;render();renderM();refreshAI();$('ain').textContent='';return say('AI polish removed. Your own settings are back.')}
+  if(!tr.some(t=>t.buf))return say('Add a beat or record a vocal first.');
+  aiSnap=snap();applyPlan();render();renderM();refreshAI();$('ain').textContent=AINOTE;
+  say('AI mix and master applied to the full song. Press Play, then download.');
+}
+function refreshAI(){$('aib').textContent=PRO?'Pro':'Demo';$('aiF').textContent=PRO?(aiSnap?'Undo AI polish':'Apply AI to full song'):'Unlock full song (Pro)'}
+$('aiB').onclick=()=>demo(false);$('aiA').onclick=()=>demo(true);$('aiF').onclick=aiFull;
+$('upx').onclick=()=>$('up').close();
+$('sub').onclick=()=>{if(PAY_URL)window.open(PAY_URL,'_blank','noopener');else $('subn').textContent='Subscriptions are opening soon. Your free studio and downloads stay free.'};
 function wav(b){const n=b.length,ch=b.numberOfChannels,len=n*ch*2,v=new DataView(new ArrayBuffer(44+len));
   const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
   w(0,'RIFF');v.setUint32(4,36+len,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
@@ -369,7 +467,7 @@ $('dl').onclick=async()=>{
     setTimeout(()=>URL.revokeObjectURL(url),10000);say('Your mix was downloaded as my-mix.wav.');
   }catch(e){say('Export failed. Try again with a shorter song.')}
 };
-render();
+render();renderM();refreshAI();
 </script>
 </body>
 </html>
