@@ -190,7 +190,7 @@ function openS(id){const was=!$(id).hidden;closeAll();if(!was)$(id).hidden=false
 function renderRack(){
   const t=tr[selT],v=t.kind==='vocal',k=t.takes&&t.takes[t.sel],eqOn=t.eq.on&&[t.eq.hp,t.eq.lo,t.eq.lm,t.eq.hm,t.eq.hi].some(x=>x);
   const B=(a,ic,lb,on,op)=>`<button class="kn ${on?'on':''} ${op?'act':''}" data-a="${a}" data-i="${selT}"><span class="ring">${sv(ic)}</span><span>${lb}</span></button>`;
-  $('rack').innerHTML=(v?B('tn','tune','Tune',k&&k.tuned,t.openT)+B('fx','reverb','Reverb',t.fx.on&&t.fx.mix>0,t.open)+B('ecb','echo','Echo',t.ec.on&&t.ec.mix>0,t.openEc):'')
+  $('rack').innerHTML=(v?B('auto','ai','Auto',k&&k.fixed&&k.tuned,false)+B('tn','tune','Tune',k&&k.tuned,t.openT)+B('fx','reverb','Reverb',t.fx.on&&t.fx.mix>0,t.open)+B('ecb','echo','Echo',t.ec.on&&t.ec.mix>0,t.openEc):'')
     +B('eqb','eq','EQ',eqOn,t.openE)+B('cpb','comp','Comp',t.cp.on&&t.cp.amt>0,t.openC)
     +(v?B('fix','fix','Fix',k&&k.fixed,false)+B('tmb','time','Timing',t.off!==0,t.openTm)+B('bk','back','Backing',false,false)+(tr.length>2?B('del','trash','Remove',false,false):'')
     :`<label class="kn" for="bf"><span class="ring">${sv('beat')}</span><span>${t.buf?'Change beat':'Add beat'}</span></label>`);
@@ -381,6 +381,15 @@ async function dotune(i,on){
   render();say(on?(k.tuned?k.tuneMsg+' Press Play to compare.':k.tuneMsg):'Auto-tune removed.');
 }
 
+async function autoCorrect(i){
+  const t=tr[i],k=t.takes&&t.takes[t.sel];if(rec)return;if(!k)return say('Record a take first, then tap Auto.');
+  stop();
+  if(k.fixed||k.tuned){k.fixed=false;k.tuned=false;try{await rebuild(t,k)}catch(e){return say('Could not undo Auto.')}render();return say('Auto-correct removed.')}
+  say('Auto-correcting this take...');
+  try{if(!k.fb){const r=await fix(k.orig);k.fb=r.b;k.g=r.g}k.fixed=true;k.tuned=true;await rebuild(t,k)}
+  catch(e){k.fixed=false;k.tuned=false;return say('Auto-correct failed on this take.')}
+  render();say(k.tuned?'Auto-correct applied: cleaned up the sound and gently tuned your pitch. Press Play to compare, or tap Auto again to undo.':'Cleaned up the sound, but no clear pitch was found to tune. '+(k.tuneMsg||''));
+}
 async function mics(){
   try{
     const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput'),sel=$('mic'),cur=sel.value;
@@ -433,6 +442,7 @@ document.addEventListener('click',e=>{
   else if(a==='pr'){[t.fx.space,t.fx.bright,t.fx.mix]=PR[b.dataset.n];t.fx.on=true;render();say(b.dataset.n+' applied. Press Play to hear it.')}
   else if(a==='rec')toggleRec(i);
   else if(a==='pause')togglePause();
+  else if(a==='auto')autoCorrect(i);
   else if(a==='fix'){if(t.takes&&t.takes.length)autofix(i);else say('Record a take first, then use Fix.')}
   else if(a==='take'){stop();t.sel=+b.dataset.n;t.buf=t.takes[t.sel].buf;t.rep=t.takes[t.sel].rep;render();say('Take '+(t.sel+1)+' selected.')}
 });
