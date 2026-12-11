@@ -6,9 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#e8edf0;--panel:#fff;--ink:#14212b;--mute:#5b6b77;--line:#cfd8de;--acc:#2f5bff;--accink:#fff;--wave:#9aa9b4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171c;--panel:#18222a;--ink:#e8eef2;--mute:#93a3ae;--line:#2a3943;--acc:#6f8bff;--accink:#0b1020;--wave:#5d6f7b}}
-:root[data-theme="dark"]{--bg:#10171c;--panel:#18222a;--ink:#e8eef2;--mute:#93a3ae;--line:#2a3943;--acc:#6f8bff;--accink:#0b1020;--wave:#5d6f7b}
+:root{--bg:#0b0d10;--panel:#161a20;--ink:#eef1f4;--mute:#8d99a5;--line:#262d36;--acc:#ff9f1a;--accink:#1a1100;--wave:#56606b;--dock:200px;color-scheme:dark;box-sizing:border-box}
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
 main{max-width:680px;margin:0 auto;padding:28px 16px 48px}
@@ -46,35 +44,66 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:420px;width:calc(100% - 32px);padding:20px}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog h2{font:800 1.5rem "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 8px}
+main{max-width:680px;margin:0 auto;padding:4px 14px calc(var(--dock) + 28px)}
+.top{position:sticky;top:0;z-index:30;background:var(--bg);padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid var(--line)}
+.trow{display:flex;align-items:center;gap:6px}
+.title{font:800 1.2rem "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.01em;margin-right:auto}
+.top .note{margin:4px 0 0;min-height:0;font-size:.82rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+button.ib{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;border:0;background:none;color:var(--ink)}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 14px 0;padding:8px 12px;background:var(--panel);border-radius:12px;color:var(--mute)}
+.mbar .meter{flex:1;margin:0}
+.mbar .note{flex:1 0 100%;margin:0;min-height:0;font-size:.78rem}
+.mbar .note:empty{display:none}
+.trk{padding:12px;margin:10px 0 0;border-radius:14px}
+.trk.sel{border-color:var(--acc)}
+.trk .tl{margin:10px 0 6px}
+canvas{height:56px;border:0;background:#0f1216}
+.pill{width:38px;padding:0;justify-content:center}
+.recd{font-size:.7rem;font-weight:800;color:#fff;background:var(--bad);border-radius:6px;padding:1px 7px}
+.takes{margin-bottom:6px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#101317;border-top:1px solid var(--line);padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.rack{display:flex;gap:4px;overflow-x:auto;padding:10px 12px 6px;scrollbar-width:none}
+.rack::-webkit-scrollbar{display:none}
+.kn{flex:0 0 auto;width:66px;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:var(--mute);padding:0;min-height:0;font-size:.72rem;cursor:pointer}
+.ring{width:52px;height:52px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center}
+.kn.on{color:var(--ink)}.kn.on .ring{border-color:var(--acc);color:var(--acc)}
+.kn.act .ring{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.tp{display:flex;align-items:center;justify-content:space-around;padding:4px 10px 0}
+.tp button{border:0;background:none;width:54px;height:54px;border-radius:50%;padding:0;justify-content:center;color:var(--ink)}
+.tp svg{width:28px;height:28px}
+.tp button#rc{width:72px;height:72px;background:#ff2d3d;border:4px solid #fff;transition:border-radius .15s}
+.tp button#rc.rec{border-radius:22px}
+.sheet{position:fixed;left:0;right:0;bottom:var(--dock);z-index:35;max-height:55vh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 16px 20px;box-shadow:0 -12px 32px rgba(0,0,0,.55)}
+.sheet[hidden]{display:none}
+.sheet .card{border:0;padding:0;margin:0;background:none}
+.sheet .fx{border:0;margin:0;padding:0}
+.sh-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 </style>
 </head>
 <body>
+<header class="top"><div class="trow"><button class="ib" id="setb" aria-label="Settings and microphone" data-ic="menu"></button><span class="title">Studio Lite</span><span id="tm" class="tm">0:00 / 0:00</span><button class="ib" id="dl" aria-label="Download mix" data-ic="down"></button><button class="ib" id="proB" aria-label="Studio Pro" data-ic="crown"></button></div>
+<p class="note" id="st" role="status" aria-live="polite">Add a beat, pick a vocal track, then press the red button to record. Use wired headphones.</p></header>
+<div class="mbar" id="mt"><span data-ic="mic"></span><div class="meter"><div id="mb"></div></div><p class="note" id="ml"></p></div>
 <main>
-<h1>Studio Lite</h1>
-<p class="lead">Add a beat, record your vocals on top, add reverb, and download your mix.</p>
-
-<section class="card">
-<div class="row">
-<button id="pl" class="pri">Play</button><button id="sp">Stop</button>
-<span id="tm" class="tm">0:00 / 0:00</span><span class="sp"></span>
-<button id="dl">Download mix</button>
-</div>
-<p class="note" id="st" role="status" aria-live="polite">Start by adding a beat, or just record a vocal. Use headphones.</p>
-<label class="mic">Microphone<select id="mic"><option value="">Default microphone</option></select></label>
-<p class="note">Phone mic or headset: pick it here. A wired headset sounds best. Bluetooth mics lower the sound quality.</p>
-<div id="mt" hidden><div class="meter"><div id="mb"></div></div><p class="note" id="ml"></p></div>
-</section>
-
 <input id="bf" type="file" class="vh" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac">
 <div id="tr"></div>
-<section class="card" id="ms"></section>
-<section class="card" id="ai">
+<div class="row btns" style="margin-top:12px"><button id="add">+ Add vocal track</button><label class="btn" for="bf">+ Add beat</label></div>
+</main>
+<div class="sheet" id="setw" hidden><div class="sh-h"><span class="nm">Settings</span><button class="sm" data-close>Done</button></div>
+<label class="mic" style="margin-top:0">Microphone<select id="mic"><option value="">Default microphone</option></select></label>
+<p class="note">Wired headphones and a wired headset mic sound best. Bluetooth lowers the sound quality and can make recordings crackle.</p></div>
+<div class="sheet" id="msw" hidden><div class="sh-h"><span class="nm">Mixer</span><button class="sm" data-close>Done</button></div><section class="card" id="ms"></section></div>
+<div class="sheet" id="aiw" hidden><div class="sh-h"><span></span><button class="sm" data-close>Done</button></div><section class="card" id="ai">
 <div class="row"><span class="nm">AI Mix &amp; Master</span><span class="sp"></span><span class="tm" id="aib">Demo</span></div>
 <p class="note" style="margin-top:6px">Hear a 15-second preview of your song before and after the AI polishes the mix.</p>
 <div class="row btns"><button id="aiB">Hear before</button><button id="aiA" class="pri">Hear AI version</button></div>
 <div class="row btns"><button id="aiF">Unlock full song (Pro)</button></div>
 <p class="note" id="ain"></p>
-</section>
+</section></div>
+<div class="sheet" id="sh" hidden></div>
+<div class="dock" id="dock"><div class="rack" id="rack"></div>
+<div class="tp"><button id="mixB" aria-label="Master mixer" data-ic="mixer"></button><button id="sp" aria-label="Stop" data-ic="stop"></button><button id="rc" aria-label="Record"></button><button id="pl" aria-label="Play" data-ic="play"></button><button id="aiD" aria-label="AI mix and master" data-ic="ai"></button></div></div>
 <dialog id="up" aria-labelledby="upt">
 <h2 id="upt">Studio Lite Pro</h2>
 <p class="note" style="margin-top:0">The free studio is yours to keep: record, EQ, compress, reverb, auto-tune and download. Pro adds the AI polish.</p>
@@ -82,8 +111,6 @@ dialog h2{font:800 1.5rem "Bricolage Grotesque",system-ui,sans-serif;margin:0 0 
 <div class="row btns"><button class="pri" id="sub">Subscribe</button><button id="upx">Not now</button></div>
 <p class="note" id="subn"></p>
 </dialog>
-<button id="add" class="full">Add vocal track</button>
-</main>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -150,20 +177,39 @@ function draw(cv,b,c){const r=devicePixelRatio||1,w=Math.floor(cv.clientWidth*r)
 function paint(){const cs=document.querySelectorAll('#tr canvas');tr.forEach((t,i)=>draw(cs[i],t.buf,t.kind==='beat'?col('--wave'):col('--acc')))}
 addEventListener('resize',paint);
 
+const ICO={menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',crown:'<path d="M4 8l4 4 4-6 4 6 4-4-1.5 10h-13z"/>',mixer:'<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="9" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="8" r="2"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',play:'<path d="M8 5l11 7-11 7z"/>',ai:'<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',tune:'<path d="M3 12h3l2-6 4 12 3-9 2 3h4"/>',reverb:'<path d="M8 8a5 5 0 0 0 0 8M12 5a9 9 0 0 0 0 14M16 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/>',echo:'<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',eq:'<path d="M5 20V10M12 20V4M19 20v-7"/><path d="M3 10h4M10 8h4M17 13h4"/>',comp:'<path d="M4 8l5 4-5 4M20 8l-5 4 5 4"/>',fix:'<path d="M5 19L16 8M14 6l4 4M18 3v3M16.5 4.5h3"/>',back:'<rect x="4" y="4" width="7" height="10" rx="3.5"/><rect x="13" y="8" width="7" height="10" rx="3.5"/>',time:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',trash:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',beat:'<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>'};
+const sv=n=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICO[n]+'</svg>';
+const FL=['open','openT','openE','openC','openEc','openTm'];
+let selT=1;
+const rvp=t=>{const f=t.fx;return `<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
+${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
+<div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`};
+function ex(t,k){const was=t[k];tr.forEach(x=>FL.forEach(f=>x[f]=false));['setw','msw','aiw'].forEach(id=>$(id).hidden=true);t[k]=!was}
+function closeAll(){tr.forEach(x=>FL.forEach(f=>x[f]=false));['setw','msw','aiw'].forEach(id=>$(id).hidden=true);renderSheet();renderRack()}
+function openS(id){const was=!$(id).hidden;closeAll();if(!was)$(id).hidden=false}
+function renderRack(){
+  const t=tr[selT],v=t.kind==='vocal',k=t.takes&&t.takes[t.sel],eqOn=t.eq.on&&[t.eq.hp,t.eq.lo,t.eq.lm,t.eq.hm,t.eq.hi].some(x=>x);
+  const B=(a,ic,lb,on,op)=>`<button class="kn ${on?'on':''} ${op?'act':''}" data-a="${a}" data-i="${selT}"><span class="ring">${sv(ic)}</span><span>${lb}</span></button>`;
+  $('rack').innerHTML=(v?B('tn','tune','Tune',k&&k.tuned,t.openT)+B('fx','reverb','Reverb',t.fx.on&&t.fx.mix>0,t.open)+B('ecb','echo','Echo',t.ec.on&&t.ec.mix>0,t.openEc):'')
+    +B('eqb','eq','EQ',eqOn,t.openE)+B('cpb','comp','Comp',t.cp.on&&t.cp.amt>0,t.openC)
+    +(v?B('fix','fix','Fix',k&&k.fixed,false)+B('tmb','time','Timing',t.off!==0,t.openTm)+B('bk','back','Backing',false,false)+(tr.length>2?B('del','trash','Remove',false,false):'')
+    :`<label class="kn" for="bf"><span class="ring">${sv('beat')}</span><span>${t.buf?'Change beat':'Add beat'}</span></label>`);
+}
+function renderSheet(){
+  const t=tr[selT],v=t.kind==='vocal',sh=$('sh');let h='',ti='';
+  if(v&&t.open){ti='Reverb';h=rvp(t)}else if(v&&t.openT){ti='Auto-tune';h=atp(t)}else if(t.openE){ti='EQ';h=eqp(t)}else if(t.openC){ti='Compressor';h=cpp(t)}else if(v&&t.openEc){ti='Echo';h=ecp(t)}else if(v&&t.openTm){ti='Timing';h=tmg(t)}
+  sh.hidden=!h;sh.dataset.i=selT;
+  sh.innerHTML=h?`<div class="sh-h"><span class="nm">${esc(t.name)}: ${ti}</span><button class="sm" data-close>Done</button></div>`+h:'';
+}
 function render(){
-  $('tr').innerHTML=tr.map((t,i)=>{
-    const v=t.kind==='vocal',f=t.fx,on=rec&&rec.i===i;
-    const head=v
-      ?`<button data-a="rec" class="${on?'pri':''}">${on?'Stop':'Record'}</button>${on?`<button data-a="pause">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="fx">Reverb</button><button data-a="tn">Auto-tune</button><button data-a="eqb">EQ</button><button data-a="cpb">Comp</button><button data-a="ecb">Echo</button><button data-a="bk">Backing</button>${tr.length>2?'<button data-a="del">Remove</button>':''}`
-      :`<label class="btn" for="bf">${t.buf?'Change beat':'Add beat'}</label><button data-a="eqb">EQ</button><button data-a="cpb">Comp</button>`;
-    const fx=v&&t.open?`<div class="fx"><label class="chk"><input type="checkbox" data-k="on" ${f.on?'checked':''}> Reverb on</label>
-      ${[['space','Space'],['bright','Brightness'],['mix','Mix']].map(([k,l])=>`<div class="sl"><span>${l}</span><span data-v="${k}">${f[k]}%</span><input type="range" min="0" max="100" value="${f[k]}" data-k="${k}" aria-label="${l}"></div>`).join('')}
-      <div class="row">${Object.keys(PR).map(n=>`<button data-a="pr" data-n="${n}">${n}</button>`).join('')}</div></div>`:'';
-    return `<section class="card" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span><span class="sp"></span><button data-a="mute" class="sm ${t.m?'pri':''}" aria-pressed="${t.m}">Mute</button><button data-a="solo" class="sm ${t.s?'pri':''}" aria-pressed="${t.s}">Solo</button></div>
-      <div class="row btns">${head}</div>
-      <div class="tl"><canvas></canvas><div class="ph"></div></div>${t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}${applied(t)}</p>`:''}${t.takes&&t.takes.length?`<div class="row" style="margin-bottom:10px">${t.takes.length>1?t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="${n===t.sel?'pri':''}">Take ${n+1}</button>`).join(''):''}<button data-a="fix">${t.takes[t.sel].fixed?'Undo auto-fix':'Auto-fix this take'}</button></div>`:''}
-      <label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label>${v?tmg(t):''}${fx}${v&&t.openT?atp(t):''}${t.openE?eqp(t):''}${t.openC?cpp(t):''}${v&&t.openEc?ecp(t):''}</section>`}).join('');
-  paint();
+  if(selT>=tr.length)selT=tr.length-1;
+  $('tr').innerHTML=tr.map((t,i)=>{const on=rec&&rec.i===i;
+    return `<section class="card trk ${i===selT?'sel':''}" data-i="${i}"><div class="row"><span class="nm">${esc(t.name)}</span>${on?'<span class="recd">REC</span>':''}<span class="sp"></span>${on?`<button data-a="pause" class="sm">${rec.paused?'Resume':'Pause'}</button>`:''}<button data-a="mute" class="sm pill ${t.m?'pri':''}" aria-pressed="${t.m}" aria-label="Mute">M</button><button data-a="solo" class="sm pill ${t.s?'pri':''}" aria-pressed="${t.s}" aria-label="Solo">S</button></div>
+<div class="tl"><canvas></canvas><div class="ph"></div></div>${i===selT&&t.rep?`<p class="rep ${t.rep.bad>2?'bad':t.rep.bad?'warn':'ok'}"><strong>${t.rep.label}.</strong> ${t.rep.tips.join(' ')}${applied(t)}</p>`:''}${t.takes&&t.takes.length>1?`<div class="row takes">${t.takes.map((k,n)=>`<button data-a="take" data-n="${n}" class="sm ${n===t.sel?'pri':''}">Take ${n+1}</button>`).join('')}</div>`:''}
+<label class="vol">Volume<input type="range" min="0" max="150" value="${Math.round(t.vol*100)}" data-k="vol"></label></section>`}).join('');
+  renderRack();renderSheet();paint();
+  $('rc').classList.toggle('rec',!!rec);
+  document.documentElement.style.setProperty('--dock',$('dock').offsetHeight+'px');
 }
 
 function ir(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
@@ -219,7 +265,7 @@ function meter(st){
     mtr.id=requestAnimationFrame(f);
   })();
 }
-function stopMeter(){if(!mtr)return;cancelAnimationFrame(mtr.id);try{mtr.src.disconnect()}catch(e){}mtr=null;$('mt').hidden=true}
+function stopMeter(){if(!mtr)return;cancelAnimationFrame(mtr.id);try{mtr.src.disconnect()}catch(e){}mtr=null;$('mb').style.width='2%';$('ml').textContent=''}
 
 function check(b){
   const d=b.getChannelData(0),w=Math.floor(b.sampleRate*.05),r=[];let peak=0,clip=0;
@@ -357,20 +403,24 @@ async function toggleRec(i){
   ctx.resume();mr.start();lite=true;play(tr[i]);lite=false;render();meter(st);say('Recording... use headphones so the beat stays out of the mic.');
 }
 
-$('tr').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;const i=+b.closest('[data-i]').dataset.i,t=tr[i],a=b.dataset.a;
-  if(a==='fx'){t.open=!t.open;render()}
-  else if(a==='tn'){t.openT=!t.openT;render()}
-  else if(a==='eqb'){t.openE=!t.openE;render()}
-  else if(a==='cpb'){t.openC=!t.openC;render()}
-  else if(a==='ecb'){t.openEc=!t.openEc;render()}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b){const c=e.target.closest('.trk');if(c&&!e.target.closest('input,label,select')){selT=+c.dataset.i;render()}return}
+  if(b.hasAttribute('data-close')){closeAll();return}
+  const w=b.closest('[data-i]');if(!w)return;const i=+w.dataset.i,t=tr[i],a=b.dataset.a;if(!a)return;
+  if(a==='fx'){ex(t,'open');render()}
+  else if(a==='tn'){ex(t,'openT');render()}
+  else if(a==='eqb'){ex(t,'openE');render()}
+  else if(a==='cpb'){ex(t,'openC');render()}
+  else if(a==='ecb'){ex(t,'openEc');render()}
+  else if(a==='tmb'){ex(t,'openTm');render()}
   else if(a==='ecp'){[t.ec.time,t.ec.fb,t.ec.mix]=ECP[b.dataset.n];t.ec.on=true;render();say(b.dataset.n==='Off'?'Echo turned off.':b.dataset.n+' echo applied. Press Play to hear it.')}
   else if(a==='bk'){
     const k=t.takes&&t.takes[t.sel];if(!t.buf||!k)return say('Record a take first, then tap Backing to make a backing vocal from it.');
     const n=tr.filter(x=>x.name.startsWith('Backing')).length+1,nb=mk('Backing '+n,'vocal');
     nb.buf=t.buf;nb.takes=[{buf:t.buf,orig:t.buf,fixed:false,tuned:false,rep:null}];nb.sel=0;nb.vol=.45;nb.off=.02+.01*(n-1);
     Object.assign(nb.eq,{on:true,hp:150,hi:2});nb.fx.mix=35;nb.fx.space=45;
-    tr.splice(i+1,0,nb);render();say('Backing vocal added: a softer, slightly later copy that thickens your lead. For real harmonies, press Record on it and sing a new part.');
+    tr.splice(i+1,0,nb);selT=i+1;render();say('Backing vocal added: a softer, slightly later copy that thickens your lead. For real harmonies, press Record on it and sing a new part.');
   }
   else if(a==='eqp'){[t.eq.hp,t.eq.lo,t.eq.lm,t.eq.hm,t.eq.hi]=EQP[b.dataset.n];t.eq.on=true;render();say(b.dataset.n+' EQ applied. Press Play to hear it.')}
   else if(a==='cpp'){t.cp.amt=CPP[b.dataset.n];t.cp.on=true;render();say(b.dataset.n+' compression applied. Press Play to hear it.')}
@@ -379,15 +429,15 @@ $('tr').addEventListener('click',e=>{
   else if(a==='tp'){[t.tn.str,t.tn.spd]=TP[b.dataset.n];render();say(b.dataset.n+' settings set. Press Apply auto-tune.')}
   else if(a==='tune')dotune(i,true);
   else if(a==='untune')dotune(i,false);
-  else if(a==='del'){if(rec)return;stop();tr.splice(i,1);render()}
+  else if(a==='del'){if(rec)return;stop();tr.splice(i,1);selT=Math.max(0,Math.min(selT,tr.length-1));render()}
   else if(a==='pr'){[t.fx.space,t.fx.bright,t.fx.mix]=PR[b.dataset.n];t.fx.on=true;render();say(b.dataset.n+' applied. Press Play to hear it.')}
   else if(a==='rec')toggleRec(i);
   else if(a==='pause')togglePause();
-  else if(a==='fix')autofix(i);
+  else if(a==='fix'){if(t.takes&&t.takes.length)autofix(i);else say('Record a take first, then use Fix.')}
   else if(a==='take'){stop();t.sel=+b.dataset.n;t.buf=t.takes[t.sel].buf;t.rep=t.takes[t.sel].rep;render();say('Take '+(t.sel+1)+' selected.')}
 });
-$('tr').addEventListener('input',e=>{
-  const k=e.target.dataset.k;if(!k)return;const t=tr[+e.target.closest('[data-i]').dataset.i],v=e.target.value;
+document.addEventListener('input',e=>{
+  const k=e.target.dataset.k;if(!k)return;const w=e.target.closest('[data-i]');if(!w)return;const t=tr[+w.dataset.i],v=e.target.value;
   if(k==='vol'){t.vol=v/100;upd()}
   else if(k==='on')t.fx.on=e.target.checked;
   else if(k==='eqon')t.eq.on=e.target.checked;
@@ -407,7 +457,7 @@ $('bf').onchange=async e=>{
   catch(err){return say('That file could not be read. Try MP3, WAV or M4A.')}
   stop();render();say('Beat loaded. Press Record on a vocal track.');
 };
-$('add').onclick=()=>{tr.push(mk('Vocals '+(++nv),'vocal'));render()};
+$('add').onclick=()=>{tr.push(mk('Vocals '+(++nv),'vocal'));selT=tr.length-1;render()};
 $('pl').onclick=()=>{if(!play())say('Add a beat or record a vocal first.')};
 $('sp').onclick=()=>{if(rec){if(rec.paused)ctx.resume();rec.mr.stop()}else stop()};
 
@@ -484,6 +534,11 @@ $('dl').onclick=async()=>{
     setTimeout(()=>URL.revokeObjectURL(url),10000);say('Your mix was downloaded as my-mix.wav.');
   }catch(e){say('Export failed. Try again with a shorter song.')}
 };
+$('rc').onclick=()=>{if(rec)return toggleRec(rec.i);const t=tr[selT],i=t&&t.kind==='vocal'?selT:tr.findIndex(x=>x.kind==='vocal');if(i<0)return say('Add a vocal track first.');selT=i;toggleRec(i)};
+$('mixB').onclick=()=>openS('msw');$('aiD').onclick=()=>openS('aiw');$('setb').onclick=()=>openS('setw');
+$('proB').onclick=()=>PRO?say('Studio Pro is active.'):$('up').showModal();
+document.querySelectorAll('[data-ic]').forEach(e=>{e.innerHTML=sv(e.dataset.ic)});
+addEventListener('resize',()=>document.documentElement.style.setProperty('--dock',$('dock').offsetHeight+'px'));
 render();renderM();refreshAI();
 </script>
 </body>
